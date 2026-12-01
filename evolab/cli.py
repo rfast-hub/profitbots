@@ -23,6 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("pause", "resume", "stop"):
         sub.add_parser(name, help=f"{name} the running experiment")
     sub.add_parser("liquidate", help="sell every open position (end of experiment)")
+    ex = sub.add_parser("export-winners", help="package the best products for real storefronts")
+    ex.add_argument("--top", type=int, default=10)
+    ex.add_argument("--min-units", type=int, default=3)
+    rs = sub.add_parser("record-sale", help="feed a REAL sale of an exported product back into the experiment")
+    rs.add_argument("product_id", type=int)
+    rs.add_argument("--units", type=int, required=True)
+    rs.add_argument("--revenue", type=float, required=True, help="net revenue after platform fees, USD")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -63,6 +70,32 @@ def main(argv: list[str] | None = None) -> int:
         orch.db.set_meta("status", status)
         orch.db.event(orch.tick, "control", f"Operator set status to {status} (CLI).", level="alert")
         print(f"Status set to {status}.")
+    elif args.cmd == "export-winners":
+        from .publish import export_winners
+        out = export_winners(cfg, orch.db, args.top, args.min_units)
+        print(f"Publish kit written to {out}")
+    elif args.cmd == "record-sale":
+        p = orch.db.one("SELECT * FROM products WHERE id=?", (args.product_id,))
+        if not p:
+            print("No such product.", file=sys.stderr)
+            return 1
+        tick = orch.tick
+        # Real sales count toward the creating agent's fitness (if still alive) and
+        # are flagged is_real so analysis can separate them from simulated sales.
+        agent = orch.db.one("SELECT status FROM agents WHERE id=?", (p["agent_id"],))
+        if agent["status"] != "retired":
+            orch.treasury.credit(p["agent_id"], args.revenue, "real_sale", tick,
+                                 f"{args.units}x #{p['id']} (real marketplace)", real=True,
+                                 product_id=p["id"])
+        else:
+            # The creator is gone: the revenue goes to the pool for future agents.
+            orch.treasury.credit_pool(args.revenue, "real_sale_to_pool", tick,
+                                      f"{args.units}x #{p['id']} (creator retired)", product_id=p["id"])
+        orch.db.execute("UPDATE products SET real_units = real_units + ?, real_revenue = real_revenue + ? "
+                        "WHERE id=?", (args.units, args.revenue, p["id"]))
+        orch.db.event(tick, "real_sale", f"REAL sale: {args.units}x '{p['title']}' for ${args.revenue:.2f}",
+                      p["agent_id"], "alert")
+        print("Recorded.")
     elif args.cmd == "liquidate":
         for a in orch.db.query("SELECT id FROM agents WHERE status != 'retired'"):
             orch.broker.liquidate(a["id"], orch.tick)

@@ -281,3 +281,40 @@ def test_anthropic_path_request_shape_and_metering(cfg, monkeypatch):
     agent = orch.db.one("SELECT llm_cost FROM agents WHERE id=?", (aid,))
     assert agent["llm_cost"] == pytest.approx(expected)
     assert orch.db.one("SELECT entry FROM journal WHERE agent_id=?", (aid,))["entry"] == "hello"
+
+
+def test_live_trading_requires_confirmation(cfg):
+    cfg.trading.backend = "alpaca_live"
+    with pytest.raises(ValueError, match="confirm_real_money"):
+        cfg.validate()
+    cfg.trading.confirm_real_money = True
+    cfg.limits.starting_pool_usd = 10_000
+    with pytest.raises(ValueError, match="max_live_capital_usd"):
+        cfg.validate()
+
+
+def test_export_winners_and_record_real_sale(orch, cfg):
+    from evolab.cli import main
+    from evolab.publish import export_winners
+    aid = first_agent(orch)
+    orch.toolbox.run(aid, 1, "create_product", {
+        "channel": "digital_product", "niche": "pickleball", "title": "Pickleball Drill Planner",
+        "description": "12-week plan", "price": 12, "content": "Week 1: dinks"})
+    pid = orch.db.one("SELECT id FROM products WHERE agent_id=?", (aid,))["id"]
+    orch.db.execute("UPDATE products SET units_sold=5, revenue=60 WHERE id=?", (pid,))
+    out = export_winners(cfg, orch.db, top=5)
+    folders = [p for p in out.iterdir() if p.is_dir()]
+    assert len(folders) == 1
+    listing = (folders[0] / "listing.md").read_text()
+    assert "AI tools" in listing and "Pickleball" in listing
+    assert (folders[0] / "content.md").read_text().count("dinks") == 1
+    before = orch.db.one("SELECT cash FROM agents WHERE id=?", (aid,))["cash"]
+    import yaml
+    path = cfg.data_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump({"run": {"data_dir": cfg.run.data_dir}}))
+    assert main(["-c", str(path), "record-sale", str(pid), "--units", "2", "--revenue", "21.5"]) == 0
+    after = orch.db.one("SELECT cash FROM agents WHERE id=?", (aid,))["cash"]
+    assert after - before == pytest.approx(21.5)
+    p = orch.db.one("SELECT real_units, real_revenue FROM products WHERE id=?", (pid,))
+    assert p["real_units"] == 2 and p["real_revenue"] == pytest.approx(21.5)
+    assert orch.db.one("SELECT is_real FROM ledger WHERE kind='real_sale'")["is_real"] == 1

@@ -84,6 +84,15 @@ class Treasury:
             self._set_pool(self.pool_cash + amount)
             self._log(tick, agent_id, "profit_sweep", -amount, "surplus above capital cap to pool")
 
+    def credit_pool(self, amount: float, kind: str, tick: int, memo: str,
+                    product_id: int | None = None) -> None:
+        """Real income whose agent no longer exists goes straight to the pool."""
+        if amount <= 0:
+            return
+        with self.db.transaction():
+            self._set_pool(self.pool_cash + amount)
+            self._log(tick, None, kind, amount, memo, True, product_id)
+
     # -- spending and income -------------------------------------------------------
     def spent_this_tick(self, agent_id: str, tick: int) -> float:
         placeholders = ",".join("?" * len(SPEND_KINDS))

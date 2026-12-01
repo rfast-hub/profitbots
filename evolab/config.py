@@ -76,6 +76,10 @@ class TradingConfig:
         default_factory=lambda: ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "BTC/USD", "ETH/USD"]
     )
     max_position_pct_of_capital: float = 0.5
+    # alpaca_live refuses to start unless this is true AND starting_pool_usd
+    # is at most max_live_capital_usd. Run alpaca_paper first.
+    confirm_real_money: bool = False
+    max_live_capital_usd: float = 500.0
 
 
 @dataclass
@@ -158,6 +162,11 @@ class Config:
             problems.append("elite_fraction / cull_fraction must be fractions")
         if self.trading.backend not in ("sim", "alpaca_paper", "alpaca_live"):
             problems.append(f"unknown trading.backend {self.trading.backend!r}")
+        if self.trading.backend == "alpaca_live":
+            if not self.trading.confirm_real_money:
+                problems.append("alpaca_live trades REAL money: set trading.confirm_real_money: true")
+            if self.limits.starting_pool_usd > self.trading.max_live_capital_usd:
+                problems.append("starting_pool_usd exceeds trading.max_live_capital_usd for live trading")
         if self.llm.provider not in ("mock", "anthropic"):
             problems.append(f"unknown llm.provider {self.llm.provider!r}")
         if problems:

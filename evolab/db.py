@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS products (
     units_sold INTEGER NOT NULL DEFAULT 0,
     revenue REAL NOT NULL DEFAULT 0,
     content_path TEXT,
-    judge_notes TEXT
+    judge_notes TEXT,
+    real_units INTEGER NOT NULL DEFAULT 0,      -- sales on real marketplaces
+    real_revenue REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS positions (

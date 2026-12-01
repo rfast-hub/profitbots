@@ -30,6 +30,26 @@ selling that you should check first. Agents can pitch new channels with
 `propose_channel`, and those pitches appear on the dashboard. The `Toolbox` class is
 where a real adapter would plug in.
 
+## Turning results into real money
+
+The most realistic path to real income is the **publish kit**. The agents write real
+products, and the simulated market ranks them. You then list the winners on a real
+marketplace and feed the real sales back in:
+
+```bash
+evolab -c config.yaml export-winners --top 10     # -> data/publish_kit/
+# list a product (Etsy / Gumroad / Payhip / Printify ...) using its listing.md checklist
+evolab -c config.yaml record-sale 42 --units 3 --revenue 27.60   # net of fees
+```
+
+Real sales are credited to the agent that created the product, so they count toward
+its fitness and selection starts learning from reality. They are flagged `is_real`, so
+analysis can separate them from simulated sales.
+
+Live trading needs two explicit settings in `config.yaml`:
+`trading.confirm_real_money: true`, and `starting_pool_usd` at or below
+`trading.max_live_capital_usd` (default $500).
+
 ## Safety design (enforced in code, not just prompts)
 
 - **No outbound money movement exists.** No tool, broker call or treasury method can
@@ -59,7 +79,7 @@ where a real adapter would plug in.
 pip install -e ".[dev]"
 evolab run --ticks 150          # mock agents, simulated market, takes seconds
 evolab dashboard                # open http://localhost:8000
-pytest                          # 22 tests: limits, accounting, compliance, evolution, dashboard
+pytest                          # 24 tests: limits, accounting, compliance, evolution, dashboard
 ```
 
 ## Running the real experiment
