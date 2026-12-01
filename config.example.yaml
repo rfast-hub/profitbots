@@ -1,0 +1,48 @@
+# EvoLab configuration. Copy to config.yaml and edit.
+# Anything you leave out keeps its default (see evolab/config.py).
+
+llm:
+  provider: anthropic          # "mock" = free offline test mode, "anthropic" = real Claude
+  model: claude-opus-5-5
+  judge_model: claude-opus-5-5 # reviews every product for legality + quality
+  effort: medium               # low | medium | high | xhigh | max (higher = smarter, pricier)
+  enable_web_search: true      # agents research real-world niches and trends
+  max_web_searches_per_turn: 3
+
+limits:                        # HARD limits enforced in code; agents cannot change them
+  starting_pool_usd: 1000      # total experiment capital
+  initial_capital_per_agent: 100
+  max_capital_per_agent: 400
+  max_spend_per_agent_per_tick: 25
+  max_single_action_usd: 50
+  agent_drawdown_freeze_pct: 0.6       # agent frozen after losing 60% of its capital
+  experiment_drawdown_halt_pct: 0.5    # everything halts after losing 50% overall
+  daily_llm_budget_usd: 5              # Claude API spend cap per day
+  total_llm_budget_usd: 300            # Claude API spend cap for the whole run
+  max_compliance_strikes: 3
+
+evolution:
+  population_size: 8
+  max_population: 16
+  generation_length_ticks: 14  # selection every 14 ticks
+  elite_fraction: 0.25         # top 25% reproduce
+  cull_fraction: 0.25          # bottom 25% retired
+  immigrant_fraction: 0.125    # brand-new random agents each generation
+  llm_mutation: true           # Claude invents creative strategy variations for offspring
+
+trading:
+  backend: sim                 # sim | alpaca_paper | alpaca_live (REAL money)
+  allowed_symbols: [SPY, QQQ, AAPL, MSFT, NVDA, BTC/USD, ETH/USD]
+  max_position_pct_of_capital: 0.5
+
+run:
+  tick_seconds: 21600          # one tick every 6 hours (~4/day); 0 = as fast as possible
+  max_ticks: 0                 # 0 = run until stopped
+  concurrency: 4
+  data_dir: data
+  report_every_ticks: 7
+
+dashboard:
+  host: 0.0.0.0
+  port: 8000
+  username: admin              # password comes from EVOLAB_DASHBOARD_PASSWORD

@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvoLab Dashboard</title>
+<script src="/static/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --border: #e1e4e8;
+  --accent: #3559e0; --good: #1a7f37; --bad: #c62828; --warn: #b26a00; --chip: #eef1f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b2; --border: #2a3038;
+    --accent: #7c9cff; --good: #4cc56b; --bad: #ff6b6b; --warn: #f0b44c; --chip: #222833;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile .label { color: var(--muted); font-size: 12px; }
+.tile .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td.wrap { white-space: normal; min-width: 220px; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+tr.click { cursor: pointer; } tr.click:hover { background: var(--chip); }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip); font-size: 12px; }
+.status-running { color: var(--good); } .status-paused, .status-halted { color: var(--warn); } .status-stopped { color: var(--bad); }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--chip); color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lvl-warn { color: var(--warn); } .lvl-alert { color: var(--bad); font-weight: 600; }
+.muted { color: var(--muted); }
+dialog { width: min(1000px, calc(100vw - 32px)); max-height: 85vh; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--panel); color: var(--text); padding: 16px; }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+pre { white-space: pre-wrap; background: var(--chip); padding: 10px; border-radius: 8px; max-height: 50vh; overflow: auto; }
+.chart-box { position: relative; height: 260px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.tabs button.active { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>EvoLab: evolving money-making agents</h1>
+    <div class="muted" id="subtitle">Loading...</div>
+  </div>
+  <div class="controls">
+    <span>Status: <strong id="status">-</strong></span>
+    <button onclick="control('pause')">Pause</button>
+    <button onclick="control('resume')">Resume</button>
+    <button onclick="control('stop')">Stop</button>
+  </div>
+</header>
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid2">
+    <div class="panel"><h2>Total equity over time</h2><div class="chart-box"><canvas id="equityChart"></canvas></div></div>
+    <div class="panel"><h2>What selection favours (agents born per generation, by archetype)</h2><div class="chart-box"><canvas id="archChart"></canvas></div></div>
+  </section>
+
+  <section class="panel">
+    <div class="tabs">
+      <button class="active" data-view="living">Living agents</button>
+      <button data-view="all">All agents (incl. retired)</button>
+    </div>
+    <div class="scroll"><table id="agents"></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel"><h2>Top products</h2><div class="scroll"><table id="products"></table></div></div>
+    <div class="panel"><h2>New channel ideas pitched by agents</h2><div class="scroll"><table id="ideas"></table></div></div>
+  </section>
+
+  <section class="panel">
+    <div class="tabs">
+      <button class="active" data-events="">All events</button>
+      <button data-events="warn">Warnings</button>
+      <button data-events="alert">Alerts</button>
+    </div>
+    <div class="scroll"><table id="events"></table></div>
+  </section>
+</main>
+
+<dialog id="agentDialog">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <h2 id="dlgTitle" style="margin:0"></h2>
+    <button onclick="document.getElementById('agentDialog').close()">Close</button>
+  </div>
+  <div id="dlgBody"></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (v) => v == null ? "-" : (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const signed = (v) => v == null ? "-" : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : ""}${money(v)}</span>`;
+const pct = (v) => v == null ? "-" : `<span class="${v >= 0 ? "pos" : "neg"}">${(v * 100).toFixed(1)}%</span>`;
+let agentView = "living", eventLevel = "", charts = {};
+
+async function get(path) {
+  const r = await fetch(path, {credentials: "same-origin"});
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+async function control(action) {
+  if (action === "stop" && !confirm("Stop the experiment loop?")) return;
+  await fetch(`/api/control/${action}`, {method: "POST", credentials: "same-origin"});
+  refresh();
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function renderTiles(s) {
+  $("status").textContent = s.status; $("status").className = "status-" + s.status;
+  $("subtitle").textContent = `Tick ${s.tick} - generation ${s.generation} - LLM: ${s.llm_provider} - trading: ${s.trading_backend}`;
+  const living = (s.agents.active || 0) + (s.agents.frozen || 0);
+  const tiles = [
+    ["Total equity", money(s.total_equity)],
+    ["Return", `<span class="${s.return_pct >= 0 ? "pos" : "neg"}">${s.return_pct.toFixed(2)}%</span>`],
+    ["Revenue", money(s.revenue)],
+    ["Units sold", s.units_sold.toLocaleString()],
+    ["Living agents", living],
+    ["Retired agents", s.agents.retired || 0],
+    ["Live products", s.products_live],
+    ["Compliance rejections", s.compliance_rejections],
+    ["Unallocated pool", money(s.pool_cash)],
+    ["API spend", `${money(s.api_spent_total)} <span class="muted" style="font-size:12px">/ ${money(s.limits.total_llm_budget_usd)}</span>`],
+  ];
+  $("tiles").innerHTML = tiles.map(([l, v]) => `<div class="panel tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+}
+
+function lineChart(id, labels, data, label) {
+  if (typeof Chart === "undefined") return;
+  if (charts[id]) { charts[id].data.labels = labels; charts[id].data.datasets[0].data = data; charts[id].update("none"); return; }
+  charts[id] = new Chart($(id), {
+    type: "line",
+    data: {labels, datasets: [{label, data, borderColor: css("--accent"), pointRadius: 0, borderWidth: 2, tension: .2}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {legend: {display: false}},
+      scales: {x: {title: {display: true, text: "tick", color: css("--muted")}, ticks: {color: css("--muted"), maxTicksLimit: 8}, grid: {color: css("--border")}},
+               y: {ticks: {color: css("--muted"), callback: v => "$" + v.toLocaleString()}, grid: {color: css("--border")}}}}
+  });
+}
+
+const ARCH_COLORS = ["#3559e0", "#e07b35", "#1a9e75", "#c2408f", "#8d6be0", "#b59b00", "#5d6673"];
+function archChart(rows) {
+  if (typeof Chart === "undefined") return;
+  const archs = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => k !== "generation")))].sort();
+  const datasets = archs.map((a, i) => ({label: a, data: rows.map(r => r[a] || 0), backgroundColor: ARCH_COLORS[i % ARCH_COLORS.length]}));
+  const labels = rows.map(r => "gen " + r.generation);
+  if (charts.arch) charts.arch.destroy();
+  charts.arch = new Chart($("archChart"), {type: "bar", data: {labels, datasets},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {legend: {labels: {color: css("--muted"), boxWidth: 12}}},
+      scales: {x: {stacked: true, ticks: {color: css("--muted")}, grid: {display: false}},
+               y: {stacked: true, ticks: {color: css("--muted"), precision: 0}, grid: {color: css("--border")}}}}});
+}
+
+function renderAgents(list) {
+  const rows = list.filter(a => agentView === "all" || a.status !== "retired")
+    .sort((a, b) => (b.pnl ?? -1e9) - (a.pnl ?? -1e9));
+  $("agents").innerHTML = `<tr><th>Agent</th><th>Gen</th><th>Status</th><th>Archetype</th><th>Equity</th><th>Capital</th><th>P&L</th><th>Fitness</th><th>Revenue</th><th>Products</th><th>API cost</th><th>Strikes</th><th>Strategy</th></tr>` +
+    rows.map(a => `<tr class="click" onclick="openAgent('${esc(a.id)}')">
+      <td><strong>${esc(a.name)}</strong></td><td>${a.generation}</td>
+      <td><span class="chip">${esc(a.status)}${a.retire_reason ? ": " + esc(a.retire_reason) : ""}</span></td>
+      <td>${esc(a.archetype)}</td><td>${money(a.equity)}</td><td>${money(a.allocated)}</td><td>${signed(a.pnl)}</td>
+      <td>${pct(a.fitness)}</td><td>${money(a.revenue)}</td><td>${a.products}</td><td>${money(a.llm_cost)}</td><td>${a.strikes}</td>
+      <td class="wrap muted">${esc(a.strategy)}</td></tr>`).join("");
+}
+
+function renderProducts(list) {
+  $("products").innerHTML = `<tr><th>Product</th><th>Agent</th><th>Channel</th><th>Price</th><th>Units</th><th>Revenue</th><th>Status</th></tr>` +
+    list.slice(0, 15).map(p => `<tr class="click" onclick="openProduct(${p.id}, '${esc(p.title).replace(/'/g, "")}')">
+      <td class="wrap">${esc(p.title)}<div class="muted">${esc(p.niche)}</div></td><td>${esc(p.name)}</td><td>${esc(p.channel)}</td>
+      <td>${money(p.price)}</td><td>${p.units_sold}</td><td>${money(p.revenue)}</td><td><span class="chip">${esc(p.status)}</span></td></tr>`).join("");
+}
+
+function renderIdeas(list) {
+  $("ideas").innerHTML = list.length ? `<tr><th>Idea</th><th>Agent</th><th>Est./month</th></tr>` +
+    list.slice(0, 15).map(i => `<tr><td class="wrap"><strong>${esc(i.title)}</strong><div class="muted">${esc(i.pitch)}</div><div class="muted">Needs: ${esc(i.needed_tools)}</div></td>
+      <td>${esc(i.name)}</td><td>${money(i.est_monthly_profit)}</td></tr>`).join("")
+    : `<tr><td class="muted">No ideas pitched yet.</td></tr>`;
+}
+
+function renderEvents(list) {
+  $("events").innerHTML = `<tr><th>Tick</th><th>Level</th><th>Kind</th><th>Agent</th><th>Message</th></tr>` +
+    list.map(e => `<tr><td>${e.tick}</td><td class="lvl-${esc(e.level)}">${esc(e.level)}</td><td>${esc(e.kind)}</td>
+      <td>${esc(e.name || "")}</td><td class="wrap">${esc(e.message)}</td></tr>`).join("");
+}
+
+async function openAgent(id) {
+  const d = await get(`/api/agent/${id}`);
+  const a = d.agent;
+  if (charts.agentChart) { charts.agentChart.destroy(); delete charts.agentChart; }
+  $("dlgTitle").textContent = `${a.name} (generation ${a.generation}, ${a.status})`;
+  const g = a.genome;
+  $("dlgBody").innerHTML = `
+    <p><strong>Strategy:</strong> ${esc(g.strategy)}</p>
+    <p class="muted">Archetype ${esc(g.archetype)} - risk ${g.risk} - marketing ${g.marketing_intensity} - exploration ${g.exploration} - ${esc(g.price_positioning)} - ${esc(g.persona)}</p>
+    <p class="muted">Parents: ${a.parent_ids === "[]" ? "none (random)" : esc(a.parent_ids)}</p>
+    ${a.lessons.length ? `<h2>Inherited lessons</h2><ul>${a.lessons.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+    <div class="chart-box"><canvas id="agentChart"></canvas></div>
+    <h2>Products</h2><div class="scroll"><table>${d.products.map(p => `<tr class="click" onclick="openProduct(${p.id}, '')"><td class="wrap">${esc(p.title)}</td><td>${esc(p.channel)}</td><td>${money(p.price)}</td><td>${p.units_sold} sold</td><td>${money(p.revenue)}</td><td><span class="chip">${esc(p.status)}</span></td><td class="wrap muted">${esc(p.judge_notes)}</td></tr>`).join("") || "<tr><td class='muted'>None</td></tr>"}</table></div>
+    <h2>Positions</h2><div class="scroll"><table>${d.positions.map(p => `<tr><td>${esc(p.symbol)}</td><td>${(+p.qty).toPrecision(6)}</td><td>avg ${money(p.avg_price)}</td></tr>`).join("") || "<tr><td class='muted'>None</td></tr>"}</table></div>
+    <h2>Journal</h2><div class="scroll"><table>${d.journal.map(j => `<tr><td>t${j.tick}</td><td class="wrap">${esc(j.entry)}</td></tr>`).join("") || "<tr><td class='muted'>Empty</td></tr>"}</table></div>
+    <h2>Ledger</h2><div class="scroll"><table>${d.ledger.map(l => `<tr><td>t${l.tick}</td><td>${esc(l.kind)}${l.is_real ? ' <span class="chip">REAL</span>' : ""}</td><td>${signed(l.amount)}</td><td class="wrap muted">${esc(l.memo)}</td></tr>`).join("")}</table></div>`;
+  $("agentDialog").showModal();
+  if (charts.agentChart) { charts.agentChart.destroy(); delete charts.agentChart; }
+  lineChart("agentChart", d.equity.map(e => e.tick), d.equity.map(e => e.equity), "equity");
+}
+
+async function openProduct(id, title) {
+  try {
+    const d = await get(`/api/product/${id}/content`);
+    $("dlgTitle").textContent = title || "Product content";
+    $("dlgBody").innerHTML = `<pre>${esc(d.content)}</pre>`;
+    if (!$("agentDialog").open) $("agentDialog").showModal();
+  } catch (e) { alert("No content saved for this product."); }
+}
+
+async function refresh() {
+  try {
+    const [s, eq, agents, products, ideas, events, arch] = await Promise.all([
+      get("/api/summary"), get("/api/equity"), get("/api/agents"), get("/api/products"),
+      get("/api/ideas"), get(`/api/events?limit=80${eventLevel ? "&level=" + eventLevel : ""}`), get("/api/archetypes")]);
+    renderTiles(s);
+    lineChart("equityChart", eq.total.map(r => r.tick), eq.total.map(r => r.equity), "total equity");
+    archChart(arch); renderAgents(agents); renderProducts(products); renderIdeas(ideas); renderEvents(events);
+  } catch (e) { $("subtitle").textContent = "Could not load data: " + e.message; }
+}
+
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+  agentView = b.dataset.view;
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("active", x === b)); refresh(); });
+document.querySelectorAll("[data-events]").forEach(b => b.onclick = () => {
+  eventLevel = b.dataset.events;
+  document.querySelectorAll("[data-events]").forEach(x => x.classList.toggle("active", x === b)); refresh(); });
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
