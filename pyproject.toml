@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evolab"
+version = "0.1.0"
+description = "Evolutionary experiment with autonomous money-making AI agents"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=2.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx2"]
+
+[project.scripts]
+evolab = "evolab.cli:main"
+
+[tool.setuptools]
+packages = ["evolab"]
+
+[tool.setuptools.package-data]
+evolab = ["static/*.html", "static/*.js"]

@@ -1,0 +1,21 @@
+# Runs the experiment and the dashboard as two always-restarting services
+# sharing one data volume. Usage:  docker compose up -d
+services:
+  experiment:
+    build: .
+    command: ["evolab", "-c", "/app/config.yaml", "run"]
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
+  dashboard:
+    build: .
+    command: ["evolab", "-c", "/app/config.yaml", "dashboard"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
